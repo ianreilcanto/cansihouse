@@ -11,6 +11,9 @@ The proposed MySQL schema is in [docs/database-design.md](docs/database-design.m
 The role and attendance rules are in [docs/roles-and-attendance.md](docs/roles-and-attendance.md).
 The proposed printer integration is in [docs/printer-architecture.md](docs/printer-architecture.md).
 The proposed order lifecycle is in [docs/order-lifecycle.md](docs/order-lifecycle.md).
+The standalone React Native Android cashier and waiter app implementation brief
+is in [docs/copilot-react-native-android-cashier-waiter-task.md](docs/copilot-react-native-android-cashier-waiter-task.md).
+The Android app and its setup instructions are in [mobile/](mobile/README.md).
 Namecheap Stellar Plus deployment guidance is in
 [docs/namecheap-stellar-plus-deployment.md](docs/namecheap-stellar-plus-deployment.md).
 Some administrative and reporting endpoints remain proposals; see the API

@@ -1,0 +1,14 @@
+node_modules/
+.idea/
+.expo/
+.android-user/
+.gradle-user/
+dist/
+web-build/
+android/
+ios/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore

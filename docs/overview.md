@@ -7,7 +7,8 @@ ROS-POS is a single-restaurant ordering and operations app for Cansi House 3. It
 | Component | Location | Responsibility |
 |---|---|---|
 | Staff and customer web app | `frontend/` | React single-page application built with Vite and Material UI. Provides administration, server, customer, station and cashier screens. |
-| JSON API | `backend/` | Laravel application with versioned routes under `/api/v1`, session authentication, business rules and database access. |
+| Android staff app | `mobile/` | Standalone React Native app for waiter/server and cashier workflows, using the same Laravel API. |
+| JSON API | `backend/` | Laravel application with versioned routes under `/api/v1`, web session and Android bearer-token authentication, business rules and database access. |
 | Relational database | MySQL | Stores staff, permissions, restaurant setup, menu, table sessions, orders, preparation, bills, payments, attendance and audit history. |
 
 During local development, Vite proxies `/api` and `/sanctum` to Laravel at `127.0.0.1:8000`. The frontend uses first-party cookies and CSRF protection; it does not authenticate API calls with bearer tokens. See [setup](../README.md) and the [API reference](api.md#authentication-and-current-user).

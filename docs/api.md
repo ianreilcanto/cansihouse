@@ -2,7 +2,7 @@
 
 ## Status
 
-The staff authentication, self-service attendance, core restaurant
+The staff authentication (web sessions and Android bearer tokens), self-service attendance, core restaurant
 master-data and QR customer menu access endpoints below are implemented.
 Customer order submission, order, station, discount and cash endpoints are
 implemented behind `ORDERING_ENABLED`, which defaults to false. Other module
@@ -16,9 +16,11 @@ or role descriptions as an implementation or as production authorization.
 
 ## Common conventions
 
-- Staff authentication uses Laravel Sanctum's first-party session cookies. Staff
-  endpoints require an authenticated user and a backend policy or permission
-  check; the role names below are shorthand, not a substitute for policies.
+- Web staff authentication uses Laravel Sanctum's first-party session cookies.
+  Android staff authentication uses a short-lived Sanctum personal access token.
+  Staff endpoints require an authenticated user and a backend policy or
+  permission check; the role names below are shorthand, not a substitute for
+  policies.
   Admin/manager access to operational stations also requires permission.
 - Attendance-restricted roles must be timed in for operational mutations unless
   the user also has the admin role. This exemption does not grant permissions.
@@ -65,8 +67,11 @@ or role descriptions as an implementation or as production authorization.
 | POST | `/auth/login` | First-party session | Authenticate staff by username and establish a session. |
 | POST | `/auth/logout` | Staff | Invalidate the current session. |
 | GET | `/auth/me` | Staff | Return current user and effective permissions. |
+| POST | `/auth/mobile-login` | Public, throttled | Issue a 30-day Android token to active server/cashier staff. |
+| GET | `/auth/mobile-me` | Android bearer token | Return the token holder and effective permissions. |
+| POST | `/auth/mobile-logout` | Android bearer token | Revoke the current Android token. |
 
-These paths are prefixed with `/api/v1`. First obtain a CSRF cookie from
+These paths are prefixed with `/api/v1`. The web session flow first obtains a CSRF cookie from
 `GET /sanctum/csrf-cookie`. For subsequent state-changing requests, send
 the URL-decoded `XSRF-TOKEN` cookie as the `X-XSRF-TOKEN` header, and
 include cookies. First-party API requests must have an `Origin` or `Referer`
@@ -76,10 +81,22 @@ user's `id`, `name`, `username`, `email`, `roles` and `permissions` in
 `data`. Login is limited per username/IP and per IP; excessive attempts
 return `429`.
 
+The Android login accepts the same username/password credentials and throttling
+as web login, but does not create a browser session. It issues a Sanctum token
+with the `staff-mobile` ability and a 30-day expiry only to active users with
+the `server` or `cashier` role. The app sends `Authorization: Bearer <token>`;
+`mobile-me` verifies that token, and `mobile-logout` deletes it. Tokens carry
+the current staff session version and are rejected after deactivation or
+administrator password reset increments that version. Store the plain token
+only in Android secure storage; it is returned once at login. Staff operation
+routes accept either this bearer token or the existing first-party browser
+session. Customer routes remain session-scoped and do not accept staff tokens.
+
 Only administrators can reset staff passwords; there is no self-service
 password-change endpoint. Disabled or soft-deleted accounts cannot sign in or
-retain API access. Passwords must never be exposed or logged. The API uses session authentication, not bearer
-tokens. The initial `menu.categories.manage`, `menu.items.manage`,
+retain API access. Passwords must never be exposed or logged. Web staff
+authentication remains session-based; Android bearer tokens are limited to
+the mobile staff flow described above. The initial `menu.categories.manage`, `menu.items.manage`,
 `tables.manage` and `users.manage` permissions are granted to admin and manager when first seeded;
 `customer.sessions.approve` is granted to admin, manager and server.
 New installations also seed operational permissions for managers, servers,

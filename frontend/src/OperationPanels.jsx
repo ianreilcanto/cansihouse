@@ -55,7 +55,6 @@ export function StationPanel({ station }) {
       </Box>
       <Button variant="outlined" disabled={busy} onClick={refresh}>Refresh queue</Button>
     </Stack>
-    <Alert severity="warning">Local Windows COM-port printing is a prototype. Use this screen for preparation and check the printer status before relying on physical output.</Alert>
     {error && <Alert severity="error">{error}</Alert>}
     {failure && <Alert severity="error">{failure}</Alert>}
     {message && <Alert severity="success">{message}</Alert>}

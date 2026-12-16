@@ -21,6 +21,8 @@ This folder is the documentation hub for the Cansi House 3 restaurant ordering s
 - [Waiter, cashier, and preparation station configuration PDF](role-and-station-printer-configuration.pdf) - printable configuration guide.
 - [Namecheap Stellar Plus deployment](namecheap-stellar-plus-deployment.md) - deployment-specific guidance.
 - [Existing system baseline](existing-system-baseline.md) - recorded baseline and known scope.
+- [React Native Android cashier and waiter app task](copilot-react-native-android-cashier-waiter-task.md) - standalone AI implementation brief for a native staff app.
+- [React Native Android app setup](../mobile/README.md) - native client setup, authentication, workflows, and limitations.
 
 ## Planning notes
 

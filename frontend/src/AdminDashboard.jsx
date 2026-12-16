@@ -148,11 +148,16 @@ function ReportPanel({ section }) {
 function PrinterForm({ station, printer, onSaved }) {
   const [name, setName] = useState(printer?.name ?? '')
   const [type, setType] = useState(printer?.connection_type ?? 'bluetooth')
+  const [bluetoothMode, setBluetoothMode] = useState(printer?.bluetooth_mode ?? 'classic_spp')
   const [enabled, setEnabled] = useState(printer?.is_enabled ?? false)
   const [mac, setMac] = useState(printer?.bluetooth_mac ?? '')
   const [port, setPort] = useState(printer?.com_port ?? '')
   const [protocol] = useState(printer?.protocol ?? 'esc_pos')
   const [paperWidth] = useState(printer?.paper_width ?? 58)
+  const [deviceId, setDeviceId] = useState(printer?.bluetooth_device_id ?? '')
+  const [deviceName, setDeviceName] = useState(printer?.bluetooth_device_name ?? '')
+  const [serviceUuid, setServiceUuid] = useState(printer?.gatt_service_uuid ?? '')
+  const [characteristicUuid, setCharacteristicUuid] = useState(printer?.gatt_characteristic_uuid ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -162,8 +167,14 @@ function PrinterForm({ station, printer, onSaved }) {
       const response = await request(`/api/v1/admin/printers/${station}`, {
         method: 'PUT', body: {
           name, connection_type: type, is_enabled: enabled,
-          ...(type === 'bluetooth' ? {
+          ...(type === 'bluetooth' && bluetoothMode === 'classic_spp' ? {
+            bluetooth_mode: bluetoothMode,
             bluetooth_mac: mac, com_port: port, protocol, paper_width: paperWidth,
+          } : {}),
+          ...(type === 'bluetooth' && bluetoothMode === 'ble_gatt' ? {
+            bluetooth_mode: bluetoothMode, bluetooth_device_id: deviceId,
+            bluetooth_device_name: deviceName, gatt_service_uuid: serviceUuid,
+            gatt_characteristic_uuid: characteristicUuid, protocol, paper_width: paperWidth,
           } : {}),
         },
       })
@@ -173,6 +184,10 @@ function PrinterForm({ station, printer, onSaved }) {
   async function testPrinter() {
     setBusy(true); setError(''); setMessage('')
     try {
+      if (type === 'bluetooth' && bluetoothMode === 'ble_gatt') {
+        setMessage('Use the Android POS app Printer screen to test this printer.')
+        return
+      }
       const response = await request(`/api/v1/admin/printers/${station}/test`, { method: 'POST' })
       setMessage(response.message)
       onSaved({ ...printer, diagnostic_status: response.data.diagnostic_status })
@@ -189,16 +204,29 @@ function PrinterForm({ station, printer, onSaved }) {
         {connectionTypes.map((option) => <MenuItem key={option} value={option}>{option}</MenuItem>)}
       </TextField>
       {type === 'bluetooth' && <>
-        <TextField label="Bluetooth MAC" required value={mac} placeholder="DC:0D:30:20:40:6A"
-          slotProps={{ htmlInput: { maxLength: 17 } }} onChange={(e) => setMac(e.target.value.toUpperCase())} />
-        <TextField label="Outgoing Bluetooth SPP COM port" required value={port} placeholder="COM4"
-          slotProps={{ htmlInput: { maxLength: 5 } }} onChange={(e) => setPort(e.target.value.toUpperCase())} />
+        <TextField select label="Bluetooth mode" value={bluetoothMode} onChange={(e) => setBluetoothMode(e.target.value)}>
+          <MenuItem value="classic_spp">Classic Bluetooth SPP / COM port</MenuItem>
+          <MenuItem value="ble_gatt">BLE GATT / Android app</MenuItem>
+        </TextField>
+        {bluetoothMode === 'classic_spp' && <>
+          <TextField label="Bluetooth MAC" required value={mac} placeholder="DC:0D:30:20:40:6A"
+            slotProps={{ htmlInput: { maxLength: 17 } }} onChange={(e) => setMac(e.target.value.toUpperCase())} />
+          <TextField label="Outgoing Bluetooth SPP COM port" required value={port} placeholder="COM4"
+            slotProps={{ htmlInput: { maxLength: 5 } }} onChange={(e) => setPort(e.target.value.toUpperCase())} />
+        </>}
+        {bluetoothMode === 'ble_gatt' && <>
+          <Alert severity="info">Find the printer in the Android POS app's Printer screen, then enter the device ID and writable GATT UUIDs below. Browser printing is disabled.</Alert>
+          <TextField label="BLE device name" required value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
+          <TextField label="Android BLE device ID" required value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
+          <TextField label="Writable GATT service UUID" required value={serviceUuid} onChange={(e) => setServiceUuid(e.target.value)} />
+          <TextField label="Writable GATT characteristic UUID" required value={characteristicUuid} onChange={(e) => setCharacteristicUuid(e.target.value)} />
+        </>}
         <TextField label="Printing protocol" value={protocol} slotProps={{ input: { readOnly: true } }} />
         <TextField label="Paper width" value={`${paperWidth} mm`} slotProps={{ input: { readOnly: true } }} />
       </>}
-      <FormControlLabel control={<Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />} label="Enabled for automatic printing" />
+      <FormControlLabel control={<Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />} label="Enabled for print queue" />
       <Button type="submit" variant="contained" disabled={busy || !connectionTypes.includes(type)}>Save printer</Button>
-      <Button type="button" variant="outlined" disabled={busy || !printer?.id || type !== 'bluetooth'} onClick={testPrinter}>Test print</Button>
+      {!(type === 'bluetooth' && bluetoothMode === 'ble_gatt') && <Button type="button" variant="outlined" disabled={busy || !printer?.id || type !== 'bluetooth'} onClick={testPrinter}>Test print</Button>}
       {printer?.diagnostic_status && <Alert severity={printer.diagnostic_status === 'failed' ? 'error' : 'info'}>
         Diagnostic status: {printer.diagnostic_status}
       </Alert>}
@@ -218,7 +246,7 @@ function PrinterPanel() {
   }, [load])
   return <Stack spacing={2}>
     <Typography variant="h6">Printer configuration</Typography>
-    <Alert severity="warning">The current direct Windows COM-port adapter is a local prototype. Laravel must run on the Windows PC with Printer001 paired and COM4 available. The target cloud architecture uses a separate local print agent; this prototype is not a cloud-to-printer connection.</Alert>
+    <Alert severity="warning">BLE GATT printers are driven by the ROS POS Android app; browser-based Bluetooth printing is disabled. Configure the device ID and writable GATT UUIDs from Android Printer setup. Classic Bluetooth remains available through the local Windows COM-port adapter.</Alert>
     {error && <Alert severity="error">{error}</Alert>}
     {!printers && !error && <Typography>Loading printers…</Typography>}
     {!printers && error && <Button onClick={async () => {

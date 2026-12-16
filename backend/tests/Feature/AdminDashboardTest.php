@@ -143,6 +143,39 @@ class AdminDashboardTest extends TestCase
             ->assertJsonPath('data.paper_width', 58);
     }
 
+    public function test_ble_gatt_printer_details_are_configurable_for_android_testing(): void
+    {
+        $admin = $this->user('admin');
+        $this->actingAs($admin, 'web');
+
+        $this->putJson('/api/v1/admin/printers/cashier', [
+            'name' => 'BLE receipt printer',
+            'connection_type' => 'bluetooth',
+            'bluetooth_mode' => 'ble_gatt',
+            'is_enabled' => true,
+            'bluetooth_device_id' => 'approved-device-id',
+            'bluetooth_device_name' => 'XP-58IIH',
+            'gatt_service_uuid' => '0000ffe0-0000-1000-8000-00805f9b34fb',
+            'gatt_characteristic_uuid' => '0000ffe1-0000-1000-8000-00805f9b34fb',
+            'protocol' => 'esc_pos',
+            'paper_width' => 58,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.bluetooth_mode', 'ble_gatt')
+            ->assertJsonPath('data.bluetooth_device_id', 'approved-device-id')
+            ->assertJsonPath('data.gatt_service_uuid', '0000ffe0-0000-1000-8000-00805f9b34fb')
+            ->assertJsonPath('data.gatt_characteristic_uuid', '0000ffe1-0000-1000-8000-00805f9b34fb');
+
+        $this->postJson('/api/v1/admin/printers/cashier/test')
+            ->assertOk()
+            ->assertJsonPath('data.diagnostic_status', 'ready_for_android')
+            ->assertJsonStructure(['data' => ['document_base64', 'printer' => ['bluetooth_device_id']]]);
+
+        $this->postJson('/api/v1/admin/printers/cashier/test-result', ['status' => 'submitted'])
+            ->assertOk()
+            ->assertJsonPath('data.diagnostic_status', 'submitted');
+    }
+
     public function test_authorized_admin_can_submit_a_diagnostic_test_print(): void
     {
         $admin = $this->user('admin');

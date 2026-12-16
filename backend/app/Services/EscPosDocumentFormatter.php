@@ -10,7 +10,7 @@ class EscPosDocumentFormatter
 {
     private const WIDTH = 32;
 
-    private const STATIONS = ['kitchen', 'bar', 'grilling', 'cashier'];
+    private const STATIONS = ['kitchen', 'bar', 'grilling', 'cashier', 'waiter'];
 
     public function formatTicket(array $snapshot): string
     {

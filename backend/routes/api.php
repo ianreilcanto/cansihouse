@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminReportsController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditLogsController;
+use App\Http\Controllers\BrowserPrintingController;
 use App\Http\Controllers\CashBillingController;
 use App\Http\Controllers\CashierOrdersController;
 use App\Http\Controllers\CustomerAccessStaffController;
@@ -18,11 +19,14 @@ use App\Http\Controllers\StaffAuthController;
 use App\Http\Controllers\StaffManagementController;
 use App\Http\Controllers\StaffOrderingController;
 use App\Http\Controllers\StaffOrdersController;
+use App\Http\Controllers\StaffPrinterController;
 use App\Http\Controllers\TableManagementController;
 use App\Http\Middleware\EnsureActiveStaff;
 use App\Http\Middleware\RequireActiveAttendance;
 use App\Http\Middleware\RequireOrderingEnabled;
+use App\Http\Middleware\RequireStaffAuthentication;
 use App\Http\Middleware\RequireStaffSession;
+use App\Http\Middleware\UseStaffBearerToken;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/auth')->middleware(RequireStaffSession::class)->group(function () {
@@ -35,8 +39,18 @@ Route::prefix('v1/auth')->middleware(RequireStaffSession::class)->group(function
 
 });
 
+Route::prefix('v1/auth')->group(function () {
+    Route::post('mobile-login', [StaffAuthController::class, 'mobileLogin'])->middleware('throttle:staff-login');
+    Route::get('mobile-me', [StaffAuthController::class, 'me'])->middleware([
+        RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
+    ]);
+    Route::post('mobile-logout', [StaffAuthController::class, 'mobileLogout'])->middleware([
+        RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
+    ]);
+});
+
 Route::prefix('v1/admin/menu')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-menu-categories',
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-menu-categories',
 ])->group(function () {
     Route::get('categories', [MenuCategoryController::class, 'index']);
     Route::post('categories', [MenuCategoryController::class, 'store']);
@@ -46,7 +60,7 @@ Route::prefix('v1/admin/menu')->middleware([
 });
 
 Route::prefix('v1/attendance')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
 ])->group(function () {
     Route::post('time-in', [AttendanceController::class, 'timeIn']);
     Route::post('time-out', [AttendanceController::class, 'timeOut']);
@@ -54,7 +68,7 @@ Route::prefix('v1/attendance')->middleware([
 });
 
 Route::prefix('v1/admin')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
 ])->group(function () {
     Route::get('attendance/sessions', [AdminReportsController::class, 'attendance'])->middleware('can:view-attendance');
     Route::get('reports/sales', [AdminReportsController::class, 'sales'])->middleware('can:view-reports');
@@ -67,10 +81,12 @@ Route::prefix('v1/admin')->middleware([
         ->whereIn('station', ['kitchen', 'bar', 'grilling', 'cashier'])->middleware('can:manage-printers');
     Route::post('printers/{station}/test', [PrinterController::class, 'test'])
         ->whereIn('station', ['kitchen', 'bar', 'grilling', 'cashier'])->middleware('can:manage-printers');
+    Route::post('printers/{station}/test-result', [PrinterController::class, 'testResult'])
+        ->whereIn('station', ['kitchen', 'bar', 'grilling', 'cashier'])->middleware('can:manage-printers');
 });
 
 Route::prefix('v1/admin/staff')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
 ])->group(function () {
     Route::get('roles', [StaffManagementController::class, 'roles'])->middleware('can:view-staff');
     Route::get('/', [StaffManagementController::class, 'index'])->middleware('can:view-staff');
@@ -82,7 +98,7 @@ Route::prefix('v1/admin/staff')->middleware([
 });
 
 Route::prefix('v1/admin')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-tables',
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-tables',
 ])->group(function () {
     Route::get('table-zones', [TableManagementController::class, 'zones']);
     Route::post('table-zones', [TableManagementController::class, 'createZone']);
@@ -96,7 +112,7 @@ Route::prefix('v1/admin')->middleware([
 });
 
 Route::prefix('v1/staff/customer-access')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-customer-access',
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-customer-access',
 ])->group(function () {
     Route::get('tables', [CustomerAccessStaffController::class, 'tables']);
     Route::post('tables/{table}/open', [CustomerAccessStaffController::class, 'open'])->whereNumber('table')->middleware(RequireActiveAttendance::class);
@@ -112,7 +128,7 @@ Route::prefix('v1/customer')->middleware(RequireStaffSession::class)->group(func
 });
 
 Route::prefix('v1/staff')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-orders', RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-orders', RequireOrderingEnabled::class,
 ])->group(function () {
     Route::get('orders', [StaffOrdersController::class, 'index']);
     Route::get('menu', [StaffOrdersController::class, 'menu']);
@@ -124,23 +140,42 @@ Route::prefix('v1/staff')->middleware([
     Route::post('dining-sessions/{dining}/orders', [StaffOrderingController::class, 'submit'])->whereNumber('dining')->middleware(RequireActiveAttendance::class);
 });
 
+Route::prefix('v1/printing')->middleware([
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
+])->group(function () {
+    Route::get('pending', [BrowserPrintingController::class, 'pending']);
+    Route::post('dispatches/{dispatch}/claim', [BrowserPrintingController::class, 'claim'])->whereNumber('dispatch');
+    Route::post('dispatches/{dispatch}/failed', [BrowserPrintingController::class, 'failed'])->whereNumber('dispatch');
+});
+
+Route::prefix('v1/staff/printer-configs')->middleware([
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class,
+])->group(function () {
+    Route::get('/', [StaffPrinterController::class, 'index']);
+    Route::post('/', [StaffPrinterController::class, 'store']);
+    Route::put('{printer}', [StaffPrinterController::class, 'update'])->whereNumber('printer');
+    Route::delete('{printer}', [StaffPrinterController::class, 'destroy'])->whereNumber('printer');
+    Route::post('{printer}/test', [StaffPrinterController::class, 'test'])->whereNumber('printer');
+    Route::post('{printer}/test-result', [StaffPrinterController::class, 'testResult'])->whereNumber('printer');
+});
+
 Route::prefix('v1/staff-ordering')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class,
 ])->group(function () {
     Route::get('tables', [StaffOrderingController::class, 'tables']);
     Route::post('tables/{table}/open', [StaffOrderingController::class, 'open'])->whereNumber('table')->middleware(RequireActiveAttendance::class);
 });
 
 Route::get('v1/order-progress', [OrderProgressController::class, 'index'])->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class,
 ]);
 Route::post('v1/order-progress/orders/{order}/items/{item}/{action}', [OrderProgressController::class, 'transition'])
     ->whereNumber('order')->whereNumber('item')->whereIn('action', ['ready', 'served'])->middleware([
-        RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class, RequireActiveAttendance::class,
+        RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class, RequireActiveAttendance::class,
     ]);
 
 Route::prefix('v1/stations/{station}')->where(['station' => 'kitchen|bar|grilling'])->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, RequireOrderingEnabled::class,
 ])->group(function () {
     Route::get('tickets', [StaffOrdersController::class, 'tickets']);
     Route::post('tickets/{ticket}/{action}', [StaffOrdersController::class, 'transition'])->whereNumber('ticket')->whereIn('action', ['start', 'ready'])->middleware(RequireActiveAttendance::class);
@@ -149,7 +184,7 @@ Route::prefix('v1/stations/{station}')->where(['station' => 'kitchen|bar|grillin
 });
 
 Route::prefix('v1/cashier')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:process-cash', RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:process-cash', RequireOrderingEnabled::class,
 ])->group(function () {
     Route::get('bills', [CashBillingController::class, 'bills']);
     Route::post('orders/{order}/items/{item}/cancel', [OrderProgressController::class, 'cancel'])
@@ -162,7 +197,7 @@ Route::prefix('v1/cashier')->middleware([
 });
 
 Route::prefix('v1/cashier')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:cashier-orders', RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:cashier-orders', RequireOrderingEnabled::class,
 ])->group(function () {
     Route::get('order-tables', [CashierOrdersController::class, 'tables']);
     Route::get('order-menu', [CashierOrdersController::class, 'menu']);
@@ -171,14 +206,14 @@ Route::prefix('v1/cashier')->middleware([
 });
 
 Route::prefix('v1/manager')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:approve-discounts', RequireOrderingEnabled::class,
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:approve-discounts', RequireOrderingEnabled::class,
 ])->group(function () {
     Route::get('discount-requests', [CashBillingController::class, 'requests']);
     Route::post('discount-requests/{discount}/decision', [CashBillingController::class, 'decide'])->whereNumber('discount')->middleware(RequireActiveAttendance::class);
 });
 
 Route::prefix('v1/admin/menu')->middleware([
-    RequireStaffSession::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-menu-items',
+    RequireStaffAuthentication::class, UseStaffBearerToken::class, 'auth:web', EnsureActiveStaff::class, 'can:manage-menu-items',
 ])->group(function () {
     Route::get('items', [MenuItemController::class, 'index']);
     Route::post('items', [MenuItemController::class, 'store']);

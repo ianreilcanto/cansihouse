@@ -45,6 +45,31 @@ class PrintDispatchServiceTest extends TestCase
         $this->assertDatabaseHas('print_dispatch_events', ['dispatch_id' => $dispatch, 'event' => 'failed']);
     }
 
+    public function test_ble_gatt_dispatch_is_left_for_the_browser_and_claimed_once(): void
+    {
+        $dispatch = $this->dispatch();
+        $printerId = DB::table('print_dispatches')->where('id', $dispatch)->value('printer_id');
+        DB::table('printers')->where('id', $printerId)->update([
+            'configuration' => json_encode([
+                'name' => 'BLE printer',
+                'bluetooth_mode' => 'ble_gatt',
+                'bluetooth_device_id' => 'approved-device-id',
+                'bluetooth_device_name' => 'XP-58IIH',
+                'gatt_service_uuid' => '0000ffe0-0000-1000-8000-00805f9b34fb',
+                'gatt_characteristic_uuid' => '0000ffe1-0000-1000-8000-00805f9b34fb',
+                'protocol' => 'esc_pos',
+                'paper_width' => 58,
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        $service = $this->app->make(PrintDispatchService::class);
+
+        $service->printDispatch($dispatch);
+        $this->assertDatabaseHas('print_dispatches', ['id' => $dispatch, 'state' => 'queued']);
+        $this->assertTrue($service->claimBrowserDispatch($dispatch));
+        $this->assertFalse($service->claimBrowserDispatch($dispatch));
+        $this->assertDatabaseHas('print_dispatches', ['id' => $dispatch, 'state' => 'submitted']);
+    }
+
     private function dispatch(): int
     {
         $zone = DB::table('table_zones')->insertGetId(['name' => 'Indoor']);

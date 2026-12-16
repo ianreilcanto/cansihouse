@@ -15,12 +15,14 @@ this architecture follows the owner's later identification of XP-58IIH. The
 specification does not identify the Bluetooth profile, pairing procedure or
 command set for the actual unit, so physical compatibility remains
 **unverified**.
-The [Web Bluetooth API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API)
-is limited in browser availability and connects to Bluetooth Low Energy GATT
-peripherals; it is not a generic Bluetooth Classic serial/RFCOMM interface.
-Do not use it as a universal Xprinter connection. Since the confirmed client
-targets include both Android and iPhone, do not rely on browser Bluetooth as
-the shared printing path.
+The browser Web Bluetooth print worker has been removed. BLE GATT printing is
+handled by the React Native Android app through its native BLE module; it is
+not a browser JavaScript printing path. Android support currently covers
+cashier receipt dispatches for the cashier role. The Android Printer screen
+discovers a writable service and characteristic, provides a local test print,
+and polls the cashier queue while kept open. The cloud station printer record
+must be configured with the same BLE device ID and GATT UUIDs. Android Classic
+SPP and background printing are not supported by this app.
 
 The code provides an isolated 58 mm ESC/POS document formatter for
 preparation tickets, paid receipt snapshots and diagnostic test documents.
@@ -58,8 +60,8 @@ Cloud Hosting Server
     | Internet / HTTPS
     v
 Restaurant Android / Windows Devices
-    Browser running the ROS-POS
-    | local printing connection
+    ROS POS Android app
+    | native BLE GATT connection
     v
 Local Print Agent / Android Bridge
     Connects to the Bluetooth printer
@@ -67,10 +69,10 @@ Local Print Agent / Android Bridge
 Xprinter XP-58IIH
 ```
 
-The browser uses HTTPS to call the cloud API. The local print agent polls the
-cloud, claims a dispatch, writes to the paired printer, and reports the result.
+The Android app uses HTTPS to call the cloud API, claims matching cashier
+receipt dispatches, and writes the server-formatted document over native BLE.
 The cloud server does not open a local COM port. Browser print dialogs and
-browser Bluetooth are not used.
+browser Bluetooth are not used for BLE printing.
 
 Before enabling printing, confirm the XP-58IIH's actual interface option and
 firmware, Bluetooth profile and command set, pairing/driver requirements,
@@ -227,11 +229,11 @@ The current repository:
   receipts.
 - Formats 58 mm ESC/POS ticket and receipt documents.
 - Stores printer configuration records in the database.
-- Has a local-only Windows COM-port adapter prototype.
-- Does not yet expose an authenticated local-agent API.
-- Does not yet poll, claim, acknowledge, or report dispatch results from a
-  separate restaurant device.
-- Does not yet support a local Android bridge.
+- Retains the local Windows COM-port adapter prototype for Classic SPP.
+- Provides an authenticated Android bearer-token queue for native BLE GATT
+  receipt printing while the mobile Printer screen is open.
+- Does not yet support Android kitchen/bar/grilling station ticket printing,
+  background printing, or confirmed physical-print acknowledgements.
 
 The direct Windows COM-port adapter must not be used as the cloud-hosted
 printing architecture. It is retained only as a local prototype. The target

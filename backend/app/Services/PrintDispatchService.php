@@ -37,6 +37,15 @@ class PrintDispatchService
             }
 
             $config = json_decode($printer->configuration ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+            $bluetoothMode = $config['bluetooth_mode'] ?? 'classic_spp';
+            if ($bluetoothMode === 'ble_gatt') {
+                return;
+            }
+            if ($bluetoothMode !== 'classic_spp') {
+                $this->fail($dispatchId, 'The Bluetooth printer mode is unsupported.');
+
+                return;
+            }
             $port = $config['com_port'] ?? null;
             $protocol = $config['protocol'] ?? null;
             $paperWidth = $config['paper_width'] ?? null;
@@ -45,6 +54,7 @@ class PrintDispatchService
 
                 return;
             }
+
             if ($protocol !== 'esc_pos' || (int) $paperWidth !== 58) {
                 $this->fail($dispatchId, 'The printer protocol or paper width is unsupported.');
 
@@ -68,6 +78,57 @@ class PrintDispatchService
             ]);
             $this->fail($dispatchId, 'The printer document could not be submitted.');
         }
+    }
+
+    public function claimBrowserDispatch(int $dispatchId): bool
+    {
+        $dispatch = DB::table('print_dispatches')->where('id', $dispatchId)->first();
+        if (! $dispatch || $dispatch->state !== 'queued') {
+            return false;
+        }
+        $printer = $dispatch->printer_id
+            ? DB::table('printers')->where('id', $dispatch->printer_id)->first()
+            : null;
+        if (! $printer || ! (bool) $printer->is_enabled || $printer->connection_type !== 'bluetooth') {
+            return false;
+        }
+        $config = json_decode($printer->configuration ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+        if (($config['bluetooth_mode'] ?? null) !== 'ble_gatt') {
+            return false;
+        }
+
+        return DB::transaction(function () use ($dispatchId, $printer, $config) {
+            $now = now();
+            $updated = DB::table('print_dispatches')->where('id', $dispatchId)
+                ->where('state', 'queued')->update([
+                    'state' => 'submitted',
+                    'submitted_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            if ($updated !== 1) {
+                return false;
+            }
+            DB::table('print_dispatch_events')->insert([
+                'dispatch_id' => $dispatchId,
+                'event' => 'submitted',
+                'occurred_at' => $now,
+                'details' => json_encode([
+                    'printer_id' => $printer->id,
+                    'connection_type' => 'bluetooth',
+                    'bluetooth_mode' => 'ble_gatt',
+                    'device_id' => $config['bluetooth_device_id'] ?? null,
+                    'service_uuid' => $config['gatt_service_uuid'] ?? null,
+                    'characteristic_uuid' => $config['gatt_characteristic_uuid'] ?? null,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            return true;
+        });
+    }
+
+    public function markBrowserFailed(int $dispatchId, string $error): void
+    {
+        $this->fail($dispatchId, $error);
     }
 
     private function markSubmitted(int $dispatchId, int $printerId, string $port): bool
